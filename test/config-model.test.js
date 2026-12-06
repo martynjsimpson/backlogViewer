@@ -408,3 +408,35 @@ test("turns health codes into concrete remediation guidance", () => {
     assert.doesNotMatch(result.meaning, /^This value violates/, `${code} should not use fallback guidance`);
   }
 });
+
+test("resolves links across completion archives and checks the release headings", async (context) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "wmv-archives-"));
+  context.after(async () => {
+    delete process.env.WORK_MANAGEMENT_VIEWER_STATE_DIR;
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  process.env.WORK_MANAGEMENT_VIEWER_STATE_DIR = path.join(root, "state");
+  await fs.cp(fixtureRoot, root, { recursive: true });
+  const config = await loadProjectConfiguration(path.join(root, "project.yml"));
+  const { files } = config;
+  const markdown = await fs.readFile(files.requests, "utf8");
+  const done = markdown.slice(markdown.indexOf("## Done"), markdown.indexOf("## Deferred"));
+  await fs.writeFile(files.requestsDone, done);
+  await fs.writeFile(files.requests, markdown.replace(done, ""));
+  const backlog = YAML.parse(await fs.readFile(files.backlog, "utf8"));
+  const [archived] = backlog.items.splice(backlog.items.findIndex((item) => item.status === "done"), 1);
+  backlog.items[0].dependencies = [archived.id];
+  await fs.writeFile(files.backlog, YAML.stringify(backlog));
+  await fs.writeFile(files.backlogDone, YAML.stringify({ model_version: 1, items: [archived] }));
+  const data = await getData(config);
+  assert.deepEqual(data.health.findings, []);
+  assert.equal(data.widgets.backlogComplete, 1);
+  assert.deepEqual(data.requests.find(({ id }) => id === "ASK-0001").resolved_backlog_items, ["TASK-0001", "TASK-0002"]);
+  await fs.appendFile(files.activeRelease, "\n## Measurements\n");
+  archived.status = "blocked";
+  await fs.writeFile(files.backlogDone, YAML.stringify({ model_version: 2, items: [archived] }));
+  const { health } = await getData(config);
+  for (const code of ["UNEXPECTED_RELEASE_SECTION", "ARCHIVED_UNFINISHED", "BACKLOG_MODEL_VERSION"]) {
+    assert.ok(health.findings.some((entry) => entry.code === code), code);
+  }
+});

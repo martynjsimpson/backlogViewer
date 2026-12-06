@@ -278,6 +278,8 @@ async function loadProjectConfiguration(projectInput = process.cwd()) {
     files: {
       manifest: discovered.manifestFile,
       requests: path.join(workDir, "requests.md"),
+      requestsDone: path.join(workDir, "requests-done.md"),
+      backlogDone: path.join(workDir, "backlog-done.yml"),
       backlog: path.join(workDir, "backlog.yml"),
       activeRelease: path.join(workDir, "active-release.md"),
       spikes: resolveProjectPath(manifest.paths.spikes),

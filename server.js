@@ -181,31 +181,40 @@ function createProjectChangeFeed(root, options = {}) {
   return { close, connect, get revision() { return revision; }, get watching() { return watching; } };
 }
 
-async function readOptional(file) {
+async function readOptional(file, missing = "") {
   try {
     return await fs.readFile(file, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return "";
+    if (error.code === "ENOENT") return missing;
     throw error;
   }
 }
 
 async function getData(config) {
-  const [requestsMarkdown, backlogYaml, activeReleaseMarkdown, changelogMarkdown] = await Promise.all([
+  const [requestsMarkdown, backlogYaml, activeReleaseMarkdown, changelogMarkdown, requestsDone, backlogDone] = await Promise.all([
     fs.readFile(config.files.requests, "utf8"),
     fs.readFile(config.files.backlog, "utf8"),
     readOptional(config.files.activeRelease),
     config.files.changelog ? readOptional(config.files.changelog) : "",
+    readOptional(config.files.requestsDone, null),
+    readOptional(config.files.backlogDone, null),
   ]);
   const requestDocument = parseRequests(requestsMarkdown, config.ids);
   const backlogDocument = parseBacklog(backlogYaml, config.ids);
   const activeRelease = parseActiveRelease(activeReleaseMarkdown, config.ids);
-  const linked = linkModel(requestDocument.items, backlogDocument.items);
+  const archivedRequests = requestsDone === null ? null : parseRequests(requestsDone, config.ids);
+  const archivedBacklog = backlogDone === null ? null : parseBacklog(backlogDone, config.ids, "backlog-done.yml");
+  const linked = linkModel(
+    requestDocument.items.concat(archivedRequests?.items || []),
+    backlogDocument.items.concat(archivedBacklog?.items || []),
+  );
   const health = await buildHealth({
     config,
     requestDocument,
     backlogDocument,
     activeRelease,
+    archivedRequests,
+    archivedBacklog,
     ...linked,
   });
   const widgets = calculateWidgets(linked.requests, linked.backlog, activeRelease, health);
@@ -225,6 +234,8 @@ async function getData(config) {
       manifest: config.files.manifest,
       requests: config.files.requests,
       backlog: config.files.backlog,
+      requests_done: config.files.requestsDone,
+      backlog_done: config.files.backlogDone,
       active_release: config.files.activeRelease,
       spikes: config.files.spikes,
       changelog: config.files.changelog,

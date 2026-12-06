@@ -183,11 +183,11 @@ function normaliseBacklogItem(item, ids) {
   return normalized;
 }
 
-function parseBacklog(source, ids) {
+function parseBacklog(source, ids, filename = "backlog.yml") {
   const document = YAML.parseDocument(source, { prettyErrors: true });
   if (document.errors.length) throw document.errors[0];
   const data = document.toJS() || {};
-  if (!Array.isArray(data.items)) throw new Error("backlog.yml must contain an items list");
+  if (!Array.isArray(data.items)) throw new Error(`${filename} must contain an items list`);
   return {
     modelVersion: data.model_version,
     supportedModelVersion: SUPPORTED_BACKLOG_MODEL_VERSION,
@@ -245,6 +245,7 @@ function parseActiveRelease(markdown, ids) {
     release_goal: "",
     work_items: [],
     request_ids: [],
+    headings: [],
     sections: {},
     source_block: markdown.trim(),
   };
@@ -258,6 +259,7 @@ function parseActiveRelease(markdown, ids) {
   for (const line of stripHtmlComments(markdown).split(/\r?\n/)) {
     const sectionMatch = line.match(/^##\s+(.+)$/);
     if (sectionMatch) {
+      release.headings.push(sectionMatch[1].trim());
       currentSection = sectionSlug(sectionMatch[1]);
       release.sections[currentSection] = [];
       currentItem = null;

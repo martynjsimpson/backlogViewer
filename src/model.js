@@ -119,8 +119,8 @@ const FINDING_GUIDANCE = {
   }),
   REQUEST_SECTION_STRUCTURE: () => ({
     action_type: "fix",
-    meaning: "The current model uses exactly four request sections. Extra legacy sections make status-based automation unreliable because section placement carries meaning.",
-    recommended_action: "In requests.md, keep the four canonical sections in the displayed order. Move partially-done and blocked requests into Refined requests; move deferred, rejected, and duplicate requests into Deferred / rejected; then remove the legacy headings.",
+    meaning: "The plugin defines separate section layouts for live and archived requests. Extra legacy sections make status-based automation unreliable because section placement carries meaning.",
+    recommended_action: "Use the expected headings in the displayed order. Move partially-done and blocked requests into Refined requests; move deferred, rejected, and duplicate requests into Deferred / rejected; then remove the legacy headings.",
   }),
   REQUEST_ID_FORMAT: ({ entity }) => ({
     action_type: "review",
@@ -319,15 +319,15 @@ async function validatePathsAndOwnership(findings, config) {
   }
 }
 
-function compareRequestSections(findings, metadata) {
+function compareRequestSections(findings, metadata, expected, filename) {
   const actual = metadata.sections.map((section) => section.title);
-  if (actual.length !== REQUEST_SECTIONS.length || REQUEST_SECTIONS.some((section, index) => actual[index] !== section)) {
+  if (actual.length !== expected.length || expected.some((section, index) => actual[index] !== section)) {
     findings.push(finding(
       "warning",
       "REQUEST_SECTION_STRUCTURE",
       "Merge legacy request sections into the current layout",
-      `Expected: ${REQUEST_SECTIONS.join(" → ")}. Found: ${actual.join(" → ") || "none"}.`,
-      { entity_type: "file", entity_id: "requests.md" },
+      `Expected: ${expected.join(" → ")}. Found: ${actual.join(" → ") || "none"}.`,
+      { entity_type: "file", entity_id: filename },
     ));
   }
 }
@@ -380,7 +380,7 @@ function compareVersions(left, right) {
   return 0;
 }
 
-async function buildHealth({ config, requestDocument, backlogDocument, activeRelease, requests, backlog, requestsById, backlogById }) {
+async function buildHealth({ config, requestDocument, backlogDocument, archivedRequests, archivedBacklog, activeRelease, requests, backlog, requestsById, backlogById }) {
   const findings = [];
   const manifest = config.manifest;
   const requestTypes = new Set(manifest.taxonomy.request_types || []);
@@ -400,9 +400,24 @@ async function buildHealth({ config, requestDocument, backlogDocument, activeRel
     }
   }
 
-  compareRequestSections(findings, requestDocument.metadata);
-  if (backlogDocument.modelVersion !== SUPPORTED_BACKLOG_MODEL_VERSION) {
-    findings.push(finding("error", "BACKLOG_MODEL_VERSION", "Unsupported backlog model version", `Expected ${SUPPORTED_BACKLOG_MODEL_VERSION}; found ${backlogDocument.modelVersion ?? "none"}.`, { entity_type: "file", entity_id: "backlog.yml" }));
+  const legacyLayout = !archivedRequests && requestDocument.metadata.sections.some(({ title }) => title === "Done");
+  const liveSections = legacyLayout ? REQUEST_SECTIONS : REQUEST_SECTIONS.filter((title) => title !== "Done");
+  compareRequestSections(findings, requestDocument.metadata, liveSections, "requests.md");
+  if (archivedRequests) compareRequestSections(findings, archivedRequests.metadata, ["Done"], "requests-done.md");
+  for (const [document, filename] of [[backlogDocument, "backlog.yml"], [archivedBacklog, "backlog-done.yml"]]) {
+    if (document && document.modelVersion !== SUPPORTED_BACKLOG_MODEL_VERSION) {
+      findings.push(finding("error", "BACKLOG_MODEL_VERSION", "Unsupported backlog model version", `Expected ${SUPPORTED_BACKLOG_MODEL_VERSION}; found ${document.modelVersion ?? "none"}.`, { entity_type: "file", entity_id: filename }));
+    }
+  }
+  for (const [document, filename] of [[archivedRequests, "requests-done.md"], [archivedBacklog, "backlog-done.yml"]]) {
+    for (const item of document?.items || []) {
+      if (item.status !== "done") findings.push(finding("error", "ARCHIVED_UNFINISHED", "Unfinished record in archive", `${item.id} has status ${item.status} in ${filename}. Move it back to the live file.`, { entity_type: "file", entity_id: filename }));
+    }
+  }
+  const allowedHeadings = new Set(["selected work items", "release goal", "decisions", "decisions needed", "out of scope", "required agents", "verification bar", "blockers", "deferred items for pm"]);
+  if (activeRelease.status === "abandoned") allowedHeadings.add("abandonment note");
+  for (const heading of activeRelease.headings || []) {
+    if (!allowedHeadings.has(heading.toLowerCase())) findings.push(finding("warning", "UNEXPECTED_RELEASE_SECTION", "Review active release section", `Unexpected heading “${heading}”. Move verification evidence to the changelog, spike document, or tests.`, { entity_type: "file", entity_id: "active-release.md" }));
   }
 
   for (const request of requests) {

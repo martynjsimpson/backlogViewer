@@ -5,6 +5,12 @@ Changelog, and releases use semantic versioning.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-06
+
+### Changed
+
+- Support the plugin v1.7.0 completion archives, three-section request layout, and active release section checks.
+
 ## [1.1.1] - 2026-09-12
 
 ### Fixed

@@ -206,10 +206,12 @@ change events, local HTTP protections, and per-project metric-history isolation.
 ## Compatibility contract
 
 This codebase was last verified against
-[Work Management Claude Plugin v1.6.1](https://github.com/martynjsimpson/workManagementClaudePlugin/releases/tag/v1.6.1)
-and its `model_version: 5` manifest on 10 September 2026. `SUPPORTED_MODEL_VERSIONS` lives in
+[Work Management Claude Plugin v1.7.0](https://github.com/martynjsimpson/workManagementClaudePlugin/releases/tag/v1.7.0)
+and its `model_version: 5` manifest on 6 December 2026. `SUPPORTED_MODEL_VERSIONS` lives in
 `src/constants.js`; the viewer deliberately retains versions 3 and 4 compatibility and fails
 closed on any unlisted version rather than rendering plausible but incorrect data.
+
+When present, `requests-done.md` and `backlog-done.yml` contribute completed records to the dashboard, history views, and link checks. Projects that keep completed records in the live files are also supported.
 
 Before every viewer release:
 
